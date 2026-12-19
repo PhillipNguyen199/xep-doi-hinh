@@ -134,7 +134,7 @@ export function mountPitch(container, { onAction }) {
   container.replaceChildren(frame);
   active = { onAction, pitchEl };
 
-  function render(match, playersById) {
+  function render(match, playersById, myPlayerId = null) {
     const oppOn = !!match.opponent?.enabled;
     const locked = !!match.locked;
     const present = (id) => match.attending.includes(id);
@@ -217,7 +217,7 @@ export function mountPitch(container, { onAction }) {
 
       const chip = (id, cls) => {
         const name = playersById[id]?.name ?? '?';
-        const c = el('span', `chip ${cls}${present(id) ? '' : ' absent'}`, name);
+        const c = el('span', `chip ${cls}${present(id) ? '' : ' absent'}${id === myPlayerId ? ' me' : ''}`, name);
         if (locked) {
           c.addEventListener('click', () => onAction({ type: 'openPos', posKey: key }));
         } else {

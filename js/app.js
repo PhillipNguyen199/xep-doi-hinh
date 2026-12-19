@@ -1,5 +1,6 @@
 import { getStore } from './store.js';
 import { getFormations, getFormation, POSITION_COLORS, textColorFor } from './formations.js';
+import { DEFAULT_PLAYERS } from './defaultPlayers.js';
 import {
   createMatch, applyFormation, assignPlayer, removePlayer, movePlayer, makeStarter, setSubs,
   setPositionProps, setAttending, setLocked, placementCount, copyFromMatch, findPreviousMatch,
@@ -17,8 +18,15 @@ const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
 const $toast = document.getElementById('toast');
 
+const MY_PLAYER_KEY = 'xdh-my-player';
+const MY_PLAYER_SKIP_KEY = 'xdh-my-player-skipped';
+function readStorage(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function writeStorage(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} }
+
 const state = {
   store: null, user: null,
+  myPlayerId: readStorage(MY_PLAYER_KEY),
+  seededPlayers: false, promptedIdentity: false,
   players: [], playersById: {}, matches: [], roleDefaults: {},
   matchId: null, match: null, unsubMatch: null,
   saves: createSaveTracker(), latestRemote: null, sheetFor: null, pitch: null,
@@ -123,20 +131,70 @@ function route() {
 
 function renderUserBar() {
   const el = document.getElementById('user');
+  const me = state.myPlayerId ? state.playersById[state.myPlayerId] : null;
+  const meBtn = state.players.length
+    ? h('button', { class: 'me-btn', onclick: openPlayerPickerModal, title: 'Chọn tên của bạn' },
+      me ? `Bạn: ${me.name}` : 'Chọn tên bạn')
+    : null;
   if (state.store.isLocal) {
-    el.replaceChildren(h('span', { class: 'local-pill' }, 'Chế độ thử trên máy'));
+    el.replaceChildren(...[meBtn, h('span', { class: 'local-pill' }, 'Chế độ thử trên máy')].filter(Boolean));
     return;
   }
   if (state.user) {
-    el.replaceChildren(
+    el.replaceChildren(...[
+      meBtn,
       h('span', { class: 'user-email', title: state.user.email ?? '' }, state.user.email ?? ''),
       h('button', { class: 'top-btn', onclick: () => state.store.signOut().catch(handleError) }, 'Đăng xuất'),
-    );
+    ].filter(Boolean));
   } else {
-    el.replaceChildren(
+    el.replaceChildren(...[
+      meBtn,
       h('button', { class: 'top-btn', onclick: openLoginModal }, 'Đăng nhập (Đội trưởng)'),
-    );
+    ].filter(Boolean));
   }
+}
+
+function selectMyPlayer(id) {
+  state.myPlayerId = id;
+  writeStorage(MY_PLAYER_KEY, id);
+  writeStorage(MY_PLAYER_SKIP_KEY, null);
+  renderUserBar();
+  state.renderPlayerList?.();
+  if (state.match && !isDragging()) refreshEditor();
+}
+
+function openPlayerPickerModal() {
+  state.sheetFor = null;
+  const activePlayers = state.players.filter(p => p.active);
+  const grid = h('div', { class: 'picker-grid' }, ...activePlayers.map(p => h('button', {
+    type: 'button',
+    class: `picker-btn${p.id === state.myPlayerId ? ' active' : ''}`,
+    onclick: () => {
+      selectMyPlayer(p.id);
+      closeSheet();
+      toast(`Đã chọn: ${p.name}`);
+    },
+  }, p.name)));
+
+  $sheet.replaceChildren(
+    h('div', { class: 'sheet-head' },
+      h('h2', {}, 'Chọn tên của bạn'),
+      h('button', { type: 'button', class: 'sheet-close', 'aria-label': 'Đóng', onclick: () => { writeStorage(MY_PLAYER_SKIP_KEY, '1'); closeSheet(); } }, '×')),
+    h('div', { class: 'sheet-body' },
+      h('p', { class: 'muted', style: 'margin:0;font-size:13.5px' },
+        'Chọn đúng tên của bạn để đánh dấu vị trí trên sân. Không cần đăng nhập, có thể đổi tên ở mục Cầu thủ.'),
+      grid,
+      h('div', { class: 'row' },
+        state.myPlayerId ? h('button', {
+          type: 'button', class: 'link',
+          onclick: () => { selectMyPlayer(null); writeStorage(MY_PLAYER_SKIP_KEY, '1'); closeSheet(); },
+        }, 'Bỏ chọn tên') : null,
+        h('button', {
+          type: 'button', style: 'margin-left:auto',
+          onclick: () => { writeStorage(MY_PLAYER_SKIP_KEY, '1'); closeSheet(); },
+        }, 'Để sau'))),
+  );
+  if (!$sheet.open) $sheet.showModal();
 }
 
 function openLoginModal() {
@@ -281,8 +339,18 @@ function renderPlayers() {
     try { await state.store.savePlayer(p); name.value = ''; number.value = ''; name.focus(); } catch (e) { handleError(e); }
   };
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  const seedBtn = h('button', {
+    onclick: async () => {
+      try {
+        await Promise.all(DEFAULT_PLAYERS.map(p => state.store.savePlayer(p)));
+        toast(`Đã nạp ${DEFAULT_PLAYERS.length} cầu thủ mặc định`);
+      } catch (e) { handleError(e); }
+    },
+  }, 'Nạp danh sách đội mặc định');
+  const syncSeedBtn = () => { seedBtn.hidden = state.players.some(p => p.id === DEFAULT_PLAYERS[0].id); };
   const list = h('ul', { class: 'list player-list' });
   state.renderPlayerList = () => {
+    syncSeedBtn();
     if (!state.players.length) {
       list.replaceChildren(h('div', { class: 'empty-state' }, 'Chưa có cầu thủ nào. Nhập tên ở trên để thêm vào danh sách đội.'));
       return;
@@ -297,7 +365,9 @@ function renderPlayers() {
       num.addEventListener('change', () => state.store.savePlayer({ id: p.id, number: num.value ? Number(num.value) : null }).catch(handleError));
       return h('li', {},
         h('span', { class: `jersey-badge${p.active ? '' : ' inactive'}` }, p.number != null && p.number !== '' ? `#${p.number}` : '—'),
-        input, num,
+        input,
+        p.id === state.myPlayerId ? h('span', { class: 'tag me' }, 'Bạn') : null,
+        num,
         h('button', { onclick: () => state.store.savePlayer({ id: p.id, active: !p.active }).catch(handleError) },
           p.active ? 'Ẩn' : 'Hiện lại'),
         p.active ? null : h('span', { class: 'tag warn' }, 'đã ẩn'));
@@ -307,7 +377,7 @@ function renderPlayers() {
   $app.replaceChildren(
     h('h1', { class: 'page-title' }, 'Danh sách cầu thủ'),
     h('div', { class: 'card players-wrap' },
-      h('div', { class: 'row', style: 'margin-bottom:14px' }, name, number, h('button', { class: 'primary', onclick: add }, 'Thêm cầu thủ')),
+      h('div', { class: 'row', style: 'margin-bottom:14px' }, name, number, h('button', { class: 'primary', onclick: add }, 'Thêm cầu thủ'), seedBtn),
       list));
 }
 
@@ -400,7 +470,7 @@ function refreshEditor() {
   }
   renderOppBar();
   renderRoster();
-  state.pitch.render(m, state.playersById);
+  state.pitch.render(m, state.playersById, state.myPlayerId);
   const typing = $sheet.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
   if (state.sheetFor && !typing) renderSheet();
 }
@@ -436,11 +506,14 @@ function renderRoster() {
   const locked = !!m.locked;
   const root = document.getElementById('roster');
   const inMatch = new Set(Object.values(m.positions).flatMap(p => [p.starter, ...p.subs]).filter(Boolean));
-  const visible = state.players.filter(p => p.active || m.attending.includes(p.id) || inMatch.has(p.id));
+  const visible = state.players
+    .filter(p => p.active || m.attending.includes(p.id) || inMatch.has(p.id))
+    .sort((a, b) => (a.id === state.myPlayerId ? -1 : b.id === state.myPlayerId ? 1 : 0));
   const going = m.attending.length;
   const unplaced = m.attending.filter(id => !inMatch.has(id)).length;
   const rows = visible.map(p => {
     const att = m.attending.includes(p.id);
+    const isMe = p.id === state.myPlayerId;
     const count = placementCount(m, p.id);
     const cb = h('input', {
       type: 'checkbox', 'aria-label': `${p.name} có đi`, disabled: locked,
@@ -450,7 +523,7 @@ function renderRoster() {
     const chip = h('span', { class: `rchip${att ? (count ? '' : ' unplaced') : ' off'}${locked ? ' locked' : ''}` }, p.name,
       count ? h('span', { class: 'count' }, `×${count}`) : null);
     if (att && !locked) chip.addEventListener('pointerdown', (e) => startRosterDrag(e, p.id, p.name));
-    return h('div', { class: 'roster-row' }, cb, chip);
+    return h('div', { class: `roster-row${isMe ? ' is-me' : ''}` }, cb, chip, isMe ? h('span', { class: 'tag me' }, 'Bạn') : null);
   });
   root.replaceChildren(
     h('div', { class: 'roster-head' },
@@ -610,10 +683,21 @@ async function main() {
   } catch (e) { handleError(e); return; }
   document.getElementById('nav').hidden = false;
   state.store.subscribePlayers((ps) => {
+    if (ps.length === 0 && !state.seededPlayers) {
+      state.seededPlayers = true;
+      Promise.all(DEFAULT_PLAYERS.map(p => state.store.savePlayer(p))).catch(handleError);
+      return;
+    }
     state.players = ps;
     state.playersById = Object.fromEntries(ps.map(p => [p.id, p]));
+    renderUserBar();
     state.renderPlayerList?.();
     if (state.match && !isDragging()) refreshEditor();
+    if (!state.promptedIdentity && ps.length > 0) {
+      state.promptedIdentity = true;
+      const validMe = state.myPlayerId && state.playersById[state.myPlayerId];
+      if (!validMe && !readStorage(MY_PLAYER_SKIP_KEY)) openPlayerPickerModal();
+    }
   }, handleError);
   state.store.subscribeMatches((ms) => { state.matches = ms; state.renderMatchList?.(); }, handleError);
   state.store.getRoleDefaults().then((d) => { state.roleDefaults = d; }).catch(handleError);

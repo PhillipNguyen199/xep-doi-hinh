@@ -1,0 +1,6 @@
+{
+  "name": "xep-doi-hinh",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

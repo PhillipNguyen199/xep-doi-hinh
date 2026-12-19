@@ -18,4 +18,6 @@ export const DEFAULT_PLAYERS = [
   { id: 'p15', name: 'Phạm Anh Huy', active: true },
   { id: 'p16', name: 'Thành Quân', active: true },
   { id: 'p17', name: 'Vương Hưng', active: true },
+  { id: 'p18', name: 'A Khoa Marcelo', active: true },
+  { id: 'p19', name: 'Ku Tom', active: true },
 ];

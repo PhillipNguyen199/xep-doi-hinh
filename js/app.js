@@ -339,15 +339,22 @@ function renderPlayers() {
     try { await state.store.savePlayer(p); name.value = ''; number.value = ''; name.focus(); } catch (e) { handleError(e); }
   };
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  const missingDefaults = () => DEFAULT_PLAYERS.filter(p => !state.playersById[p.id]);
   const seedBtn = h('button', {
     onclick: async () => {
+      const toAdd = missingDefaults();
+      if (!toAdd.length) return;
       try {
-        await Promise.all(DEFAULT_PLAYERS.map(p => state.store.savePlayer(p)));
-        toast(`Đã nạp ${DEFAULT_PLAYERS.length} cầu thủ mặc định`);
+        await Promise.all(toAdd.map(p => state.store.savePlayer(p)));
+        toast(`Đã nạp thêm ${toAdd.length} cầu thủ mặc định`);
       } catch (e) { handleError(e); }
     },
-  }, 'Nạp danh sách đội mặc định');
-  const syncSeedBtn = () => { seedBtn.hidden = state.players.some(p => p.id === DEFAULT_PLAYERS[0].id); };
+  }, 'Nạp cầu thủ mặc định');
+  const syncSeedBtn = () => {
+    const n = missingDefaults().length;
+    seedBtn.hidden = n === 0;
+    if (n) seedBtn.textContent = `Nạp thêm ${n} cầu thủ mặc định`;
+  };
   const list = h('ul', { class: 'list player-list' });
   state.renderPlayerList = () => {
     syncSeedBtn();

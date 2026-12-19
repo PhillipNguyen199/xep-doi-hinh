@@ -39,6 +39,7 @@ body {
 a { color: var(--club-deep); }
 .muted { color: var(--ink-muted); }
 .center { text-align: center; }
+[hidden] { display: none !important; }
 
 :focus-visible {
   outline: 2px solid var(--club-mid);

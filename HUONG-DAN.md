@@ -41,11 +41,12 @@ export const firebaseConfig = {
 
 Các giá trị này để công khai trên GitHub được. Bảo mật nằm ở Rules (bước 4).
 
-## 3. Bật đăng nhập Google
+## 3. Bật đăng nhập Email/Mật khẩu và tạo 2 tài khoản đội trưởng
 
-1. Vào **Build → Authentication → Get started**.
-2. Tab **Sign-in method** → chọn **Google** → bật **Enable** → chọn email hỗ trợ → **Save**.
-3. Tab **Settings → Authorized domains** → **Add domain** → nhập `<tên-github-của-bạn>.github.io` (vd `vannguyen.github.io`).
+1. Vào **Authentication → Get started**.
+2. Tab **Sign-in method** → chọn **Email/Password** → bật **Enable** (chỉ bật dòng đầu, không cần Email link) → **Save**.
+3. Tab **Users** → bấm **Add user** để tạo sẵn 2 tài khoản với mật khẩu bạn tự đặt cho bạn và đội trưởng.
+4. Tab **Settings → Authorized domains** → **Add domain** → nhập `<tên-github-của-bạn>.github.io` (vd `phillipnguyen199.github.io`).
 
 ## 4. Tạo Firestore và cài Rules
 

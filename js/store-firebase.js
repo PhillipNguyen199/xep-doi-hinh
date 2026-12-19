@@ -1,7 +1,7 @@
-// Lưu trên Firebase: đăng nhập Google + Firestore (teams/{TEAM_ID}/...).
+// Lưu trên Firebase: đăng nhập Email/Mật khẩu + Firestore (teams/{TEAM_ID}/...).
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut as fbSignOut,
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, getDocs,
@@ -22,7 +22,7 @@ export function createFirebaseStore(config, teamId) {
   return {
     isLocal: false,
     onAuth(cb) { onAuthStateChanged(auth, cb); },
-    async signIn() { await signInWithPopup(auth, new GoogleAuthProvider()); },
+    async signIn(email, password) { await signInWithEmailAndPassword(auth, email, password); },
     async signOut() { await fbSignOut(auth); },
     subscribePlayers(cb, onError) {
       return onSnapshot(col('players'), (snap) => {

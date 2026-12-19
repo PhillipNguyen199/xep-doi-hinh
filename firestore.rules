@@ -1,11 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
-    // Thay 2 email dưới đây bằng email Google của 2 tài khoản có quyền khóa/mở khóa đội hình.
+    // Thay 2 email dưới đây bằng 2 tài khoản đã tạo trong Authentication → Users (Email/Password).
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in ['EMAIL_1@gmail.com', 'EMAIL_2@gmail.com'];
+        && request.auth.token.email in ['EMAIL_1@example.com', 'EMAIL_2@example.com'];
     }
 
     match /teams/{teamId}/matches/{matchId} {

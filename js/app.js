@@ -134,9 +134,59 @@ function renderUserBar() {
     );
   } else {
     el.replaceChildren(
-      h('button', { class: 'top-btn', onclick: () => state.store.signIn().catch(handleError) }, 'Đăng nhập (Đội trưởng)'),
+      h('button', { class: 'top-btn', onclick: openLoginModal }, 'Đăng nhập (Đội trưởng)'),
     );
   }
+}
+
+function openLoginModal() {
+  state.sheetFor = null;
+  const email = h('input', { type: 'email', required: true, autocomplete: 'username', placeholder: 'email@congty.com' });
+  const pass = h('input', { type: 'password', required: true, autocomplete: 'current-password', placeholder: 'Nhập mật khẩu' });
+  const errEl = h('p', { class: 'tag warn', hidden: true, style: 'margin:0;padding:8px 10px;border-radius:8px;font-size:13px' });
+  const submit = h('button', { type: 'submit', class: 'primary' }, 'Đăng nhập');
+  const form = h('form', { class: 'sheet-body' },
+    h('label', {}, 'Email đội trưởng', email),
+    h('label', {}, 'Mật khẩu', pass),
+    errEl,
+    h('div', { class: 'row', style: 'margin-top:4px' },
+      h('button', { type: 'button', onclick: closeSheet }, 'Huỷ'),
+      submit),
+  );
+  submit.style.marginLeft = 'auto';
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const em = email.value.trim();
+    const pw = pass.value;
+    if (!em || !pw) return;
+    errEl.hidden = true;
+    submit.disabled = true;
+    submit.textContent = 'Đang đăng nhập…';
+    try {
+      await state.store.signIn(em, pw);
+      closeSheet();
+      toast('Đã đăng nhập');
+    } catch (err) {
+      const code = String(err?.code ?? err?.message ?? err);
+      errEl.textContent = /invalid-credential|wrong-password|user-not-found|invalid-email/.test(code)
+        ? 'Sai email hoặc mật khẩu.'
+        : code.includes('too-many-requests')
+          ? 'Thử sai quá nhiều lần, vui lòng đợi một lát.'
+          : `Đăng nhập thất bại: ${code}`;
+      errEl.hidden = false;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Đăng nhập';
+    }
+  });
+  $sheet.replaceChildren(
+    h('div', { class: 'sheet-head' },
+      h('h2', {}, 'Đăng nhập đội trưởng'),
+      h('button', { type: 'button', class: 'sheet-close', 'aria-label': 'Đóng', onclick: closeSheet }, '×')),
+    form,
+  );
+  if (!$sheet.open) $sheet.showModal();
+  email.focus();
 }
 
 // ---------- danh sách trận ----------
@@ -280,7 +330,7 @@ function openMatch(id) {
 function toggleLock() {
   if (!state.match) return;
   if (!state.store.isLocal && !state.user) {
-    state.store.signIn().catch(handleError);
+    openLoginModal();
     return;
   }
   run(setLocked(state.match, !state.match.locked));
